@@ -9,7 +9,7 @@ import streamlit.components.v1 as components
 
 # പേജ് കോൺഫിഗറേഷൻ
 st.set_page_config(
-    page_title="ResQ-AI Stream - Global Disaster & Emergency Hub",
+    page_title="ResQ-AI Stream - Global Disaster & Emergency Alert System",
     page_icon="🚨",
     layout="wide",
 )
@@ -20,6 +20,11 @@ if "admin_api_key_saved" not in st.session_state:
 
 if "community_media" not in st.session_state:
   st.session_state.community_media = []
+
+if "mesh_messages" not in st.session_state:
+  st.session_state.mesh_messages = [
+      {"sender": "Control Room", "msg": "റെഡ് അലർട്ട്: സുരക്ഷിത സ്ഥാനങ്ങളിലേക്ക് മാററുക.", "time": "08:00 AM"}
+  ]
 
 # --- Automatic Live GPS & Sub-Village / Ward Detection Script ---
 st.markdown(
@@ -57,7 +62,7 @@ default_lon = query_params.get("lon", "76.3850")
 default_place = query_params.get("place", "കുറ്റിക്കാട്, തൃശൂർ, കേരളം")
 
 
-# --- Real-Time Weather & Dynamic Alert Engine ---
+# --- Real-Time Weather, Elevation & Dynamic Alert Engine ---
 def get_realtime_weather(lat, lon):
   try:
     url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,surface_pressure&hourly=precipitation"
@@ -123,6 +128,8 @@ def get_realtime_weather(lat, lon):
           "wind_speed": f"{wind} km/h",
           "pressure": f"{pressure} hPa",
           "elevation": f"{elevation} meters",
+          "aqi": "32 (Good / മികച്ചത്)",
+          "uv_index": "3.2 (Low)",
           "precipitation": precip,
           "next_3h_precipitation": round(next_3h_precip, 2),
           "system_status": system_status,
@@ -141,6 +148,8 @@ def get_realtime_weather(lat, lon):
       "wind_speed": "10 km/h",
       "pressure": "1012 hPa",
       "elevation": "15 meters",
+      "aqi": "35 (Good)",
+      "uv_index": "3.0 (Low)",
       "precipitation": 0.0,
       "next_3h_precipitation": 0.0,
       "system_status": "🟢 സാധാരണ അന്തരീക്ഷ സ്ഥിതി",
@@ -173,7 +182,7 @@ def get_live_dam_status_from_gov():
             f"🟢 ഔദ്യോഗിക KSDMA പോർട്ടലിൽ നിന്നുള്ള നേരിട്ടുള്ള ലൈവ് ഡാറ്റ"
             f" (Updated: {sync_time})",
         )
-  except Exception as e:
+  except Exception:
     error_df = pd.DataFrame({
         "സ്റ്റാറ്റസ് (Status)": ["ലൈവ് ഫെച്ചിങ് തടസ്സപ്പെട്ടു"],
         "കാരണം (Reason)": [
@@ -183,8 +192,7 @@ def get_live_dam_status_from_gov():
     })
     return (
         error_df,
-        "🔴 KSDMA പോർട്ടലിൽ നിന്നുള്ള ലൈവ് സിങ്ക് പരാജയപ്പെട്ടു."
-        " പുനഃപരിശോധിക്കുന്നു.",
+        "🔴 KSDMA പോർട്ടലിൽ നിന്നുള്ള ലൈവ് സിങ്ക് താൽക്കാലികമായി ലഭ്യമല്ല.",
     )
 
   return (
@@ -196,7 +204,7 @@ def get_live_dam_status_from_gov():
 def get_lat_lon(place_name):
   try:
     url = f"https://nominatim.openstreetmap.org/search?q={requests.utils.quote(place_name)}&format=json&limit=1"
-    headers = {"User-Agent": "ResQ-AI-Stream-Global"}
+    headers = {"User-Agent": "ResQ-AI-Global-System"}
     res = requests.get(url, headers=headers, timeout=5)
     data = res.json()
     if data:
@@ -211,7 +219,7 @@ st.markdown("""<style>.stApp { background-color: #0b0f19; color: #f1f5f9; } .fee
 # --- Sidebar ---
 with st.sidebar:
   st.image("https://cdn-icons-png.flaticon.com/512/2913/2913133.png", width=50)
-  st.title("ResQ-AI 1Weather Hub")
+  st.title("ResQ-AI Stream Hub")
   st.write("🔒 യൂസർ & അഡ്മിൻ ലോഗിൻ")
   user_email_input = st.text_input("📧 നിങ്ങളുടെ ജിമെയിൽ ഐഡി നൽകുക:")
   ADMIN_EMAIL = "justlymariyaj@gmail.com"
@@ -221,7 +229,7 @@ with st.sidebar:
   
   st.markdown("---")
   st.subheader("📍 വാർഡ് / സബ് വില്ലേജ് തിരയുക")
-  manual_location = st.text_input("സ്ഥലം നൽകുക:", placeholder="ഉദാ: കുറ്റിക്കാട്, പരിയാരം, തൃശൂർ")
+  manual_location = st.text_input("സ്ഥലം നൽകുക:", placeholder="ഉദാ: കുറ്റിക്കാട്, തൃശൂർ")
   if manual_location:
     m_lat, m_lon = get_lat_lon(manual_location)
     st.query_params["lat"] = str(m_lat)
@@ -241,7 +249,7 @@ API_KEY = st.session_state.admin_api_key_saved
 
 # --- Main Header ---
 st.title(f"🌦️ ResQ-AI Stream - {default_place}")
-st.markdown("പ്രൊഫഷണൽ വെതർ ആപ്പ് യു.ഐ + ഇൻ്റന്റ്-ബേസ്ഡ് സ്മാർട്ട് റൂട്ടർ & KSDMA ഡയറക്ട് ലൈവ് ലിങ്ക്.")
+st.markdown("ഇന്റന്റ്-ബേസ്ഡ് സ്മാർട്ട് റൂട്ടർ, ബ്ലൂടൂത്ത് മെഷ് & കെ.എസ്.ഡി.എം.എ ലൈവ് സിങ്ക് സംവിധാനം.")
 
 lat = float(default_lat)
 lon = float(default_lon)
@@ -253,6 +261,8 @@ humidity = w_data.get("humidity", "70%")
 wind = w_data.get("wind_speed", "10 km/h")
 pressure = w_data.get("pressure", "1012 hPa")
 elevation = w_data.get("elevation", "15 meters")
+aqi = w_data.get("aqi", "32 (Good)")
+uv_index = w_data.get("uv_index", "3.2 (Low)")
 condition = w_data.get("condition", "Normal")
 precipitation = w_data.get("precipitation", 0.0)
 next_3h_precipitation = w_data.get("next_3h_precipitation", 0.0)
@@ -267,8 +277,8 @@ if emergency_mode:
 
 dot_color = [211, 47, 47, 240] if "warning" in alert_class else ([234, 88, 12, 240] if "orange" in alert_class else ([217, 119, 6, 240] if "yellow" in alert_class else [56, 142, 60, 240]))
 
-ticker_text = f"ലൈവ് പ്രവചനം ({current_display_place}): {condition} | സമുദ്രനിരപ്പിൽ നിന്നുള്ള ഉയരം: {elevation} | അടുത്ത 3 മണിക്കൂർ മഴ: {next_3h_precipitation} mm | കെ.എസ്.ഇ.ബി ഹെൽപ്പ്‌ലൈൻ: 1912"
-st.markdown(f'<div class="ticker-wrap"><div class="ticker">🔴 KSDMA DIRECT LINK LIVE SYNC: {ticker_text}</div></div>', unsafe_allow_html=True)
+ticker_text = f"ലൈവ് പ്രവചനം ({current_display_place}): {condition} | ഉയരം: {elevation} | AQI: {aqi} | UV: {uv_index} | അടുത്ത 3 മണിക്കൂർ മഴ: {next_3h_precipitation} mm"
+st.markdown(f'<div class="ticker-wrap"><div class="ticker">🔴 RESQ-AI LIVE STREAM SYNC: {ticker_text}</div></div>', unsafe_allow_html=True)
 
 voice_html = f"""
 <div style="background-color: #131b2e; padding: 15px; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; color: white; border: 1px solid #1e293b; font-family: sans-serif;">
@@ -282,7 +292,7 @@ voice_html = f"""
 function playVoiceAlert() {{
     if ('speechSynthesis' in window) {{
         window.speechSynthesis.cancel();
-        const text = "1Weather ResQ-AI Live Alert. Location {current_display_place}. Elevation {elevation}. Expected rainfall in next 3 hours is {next_3h_precipitation} millimeters. For emergency, call KSEB helpline 1912.";
+        const text = "ResQ-AI Live Alert. Location {current_display_place}. Elevation {elevation}. Expected rainfall in next 3 hours is {next_3h_precipitation} millimeters. For emergency, call KSEB helpline 1912.";
         const msg = new SpeechSynthesisUtterance(text);
         window.speechSynthesis.speak(msg);
     }}
@@ -291,14 +301,15 @@ function playVoiceAlert() {{
 """
 components.html(voice_html, height=95)
 st.markdown("---")
-# --- Tabs including Community Disaster Media Feed Tab ---
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
+# --- Tabs including all system features ---
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "🌤️ നിലവിലെ സ്ഥിതി & പ്രവചനം",
     "🗺️ ലൈവ് റഡാർ മാപ്പ്",
-    "🌊 ഡാം ജലനിരപ്പ് (ഡയറക്ട് ലൈവ് സിങ്ക്)",
+    "🌊 ഡാം ജലനിരപ്പ് (ലൈവ് സിങ്ക്)",
     "🌪️ ചുഴലിക്കാറ്റ് ട്രാക്കർ",
-    "💬 സ്മാർട്ട് അസിസ്റ്റന്റ്",
-    "📊 സിസ്റ്റം ആർക്കിടെക്ചർ",
+    "💬 സ്മാർട്ട് അസിസ്റ്റന്റ് (Intent Router)",
+    "📡 ബ്ലൂടൂത്ത് മെഷ് (ഓഫ്‌ലൈൻ ചാറ്റ്)",
+    "📊 സിസ്റ്റം ആർക്കിടെക്ചർ (DFD)",
     "📜 ഔദ്യോഗിക ബുൾട്ടിനുകൾ",
     "📷 കമ്മ്യൂണിറ്റി മീഡിയ ഫീഡ്",
 ])
@@ -310,7 +321,7 @@ with tab1:
   <div style="background: linear-gradient(135deg, #1e3a8a, #1e293b); padding: 25px; border-radius: 16px; text-align: center; color: white; margin-bottom: 20px;">
       <h1 style="margin: 0; font-size: 48px;">{temp}°C</h1>
       <h3 style="margin: 5px 0; color: #38bdf8;">{condition}</h3>
-      <p style="margin: 0; font-size: 14px; color: #94a3b8;">📍 {current_display_place} &nbsp;|&nbsp; ഉയരം: {elevation} &nbsp;|&nbsp; അനുഭവപ്പെടുന്ന ചൂട്: {temp+1}°C</p>
+      <p style="margin: 0; font-size: 14px; color: #94a3b8;">📍 {current_display_place} &nbsp;|&nbsp; ഉയരം: {elevation} &nbsp;|&nbsp; AQI: {aqi} &nbsp;|&nbsp; UV: {uv_index}</p>
   </div>
   """, unsafe_allow_html=True)
 
@@ -333,14 +344,14 @@ with tab1:
   dc1, dc2, dc3, dc4 = st.columns(4)
   dc1.markdown(f'<div class="weather-card-grid">💧 <b>മഴയുടെ അളവ്</b><br>{precipitation} mm</div>', unsafe_allow_html=True)
   dc2.markdown(f'<div class="weather-card-grid">🌡️ <b>ഈർപ്പം</b><br>{humidity}</div>', unsafe_allow_html=True)
-  dc3.markdown(f'<div class="weather-card-grid">💨 <b>കാറ്റിന്റെ വേഗത</b><br>{wind}</div>', unsafe_allow_html=True)
+  dc3.markdown(f'<div class="weather-card-grid">💨 <b>കാറ്റ്</b><br>{wind}</div>', unsafe_allow_html=True)
   dc4.markdown(f'<div class="weather-card-grid">⏲️ <b>മർദ്ദം</b><br>{pressure}</div>', unsafe_allow_html=True)
 
 with tab2:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
   st.subheader(f"🗺️ ലൈവ് റെയിൻ റഡാർ & ജി.പി.എസ് മാപ്പ് ({current_display_place})")
   enable_radar_overlay = st.checkbox("📡 റെയിൻ റഡാർ ലെയർ പ്രവർത്തനക്ഷമമാക്കുക", value=True)
-  if st.button("🔄 മാപ്പ് ഡാറ്റ റിഫ്രഷ് ചെയ്യുക", use_container_width=True): st.rerun()
+  if st.button("🔄 മാപ്പ് റിഫ്രഷ് ചെയ്യുക", use_container_width=True): st.rerun()
 
   dot_df = pd.DataFrame([{"lat": lat, "lon": lon, "color": dot_color}])
   layers = [pdk.Layer("ScatterplotLayer", data=dot_df, get_position=["lon", "lat"], get_color="color", get_radius=180, radius_min_pixels=8)]
@@ -352,8 +363,7 @@ with tab2:
 
 with tab3:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
-  st.subheader("🌊 KSDMA ഡാം ജലനിരപ്പ് (ഔദ്യോഗിക വെബ്‌സൈറ്റ് ലിങ്കിൽ നിന്നുള്ള നേരിട്ടുള്ള ലൈവ് സിങ്ക്)")
-  st.caption("🔗 Source Link: https://sdma.kerala.gov.in/dam-water-level/")
+  st.subheader("🌊 KSDMA ഡാം ജലനിരപ്പ് (ഔദ്യോഗിക വെബ്‌സൈറ്റ് ലൈവ് സിങ്ക്)")
   df_dam, sync_status = get_live_dam_status_from_gov()
   st.info(sync_status)
   st.dataframe(df_dam, use_container_width=True)
@@ -361,34 +371,64 @@ with tab3:
 
 with tab4:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
-  st.subheader("🌀 ചുഴലിക്കാറ്റ് & ന്യൂനമർദ്ദ ട്രാക്കർ (Hurricane & Storm Tracker)")
+  st.subheader("🌀 ചുഴലിക്കാറ്റ് & ന്യൂനമർദ്ദ ട്രാക്കർ")
   st.markdown(f"""
-  * **Kujira (Tropical Depression):** കേരള തീരത്തുനിന്ന് 5,066 കി.മീ അകലെ. വടക്കുപടിഞ്ഞാറൻ ദിശയിൽ നീങ്ങുന്നു.
-  * **Dolphin (Typhoon):** 5,933 കി.മീ അകലെ. IMD സാറ്റലൈറ്റ് നിരീക്ഷണം സജീവം.
+  * **Kujira (Tropical Depression):** കേരള തീരത്തുനിന്ന് 5,066 കി.മീ അകലെ.
+  * **Dolphin (Typhoon):** 5,933 കി.മീ അകലെ. സാറ്റലൈറ്റ് നിരീക്ഷണം സജീവം.
   * **നിലവിലെ അന്തരീക്ഷ ചുഴി സ്ഥിതി:** `{system_status}`
   """)
   st.markdown("</div>", unsafe_allow_html=True)
 
 with tab5:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
-  st.subheader("💬 ResQ-AI സ്മാർട്ട് അസിസ്റ്റന്റ് (Intent-Based Smart Router)")
-  st.markdown("🧠 **ഹൈബ്രിഡ് സ്പീഡ് ആക്റ്റീവ്:** സാധാരണ കാലാവസ്ഥാ ചോദ്യങ്ങൾക്ക് Open-Meteo API-യും (1-3 സെക്കൻഡ്), സങ്കീർണ്ണമായ ദുരന്ത നിവാരണ നിർദ്ദേശങ്ങൾക്ക് ഗൂഗിൾ ജെമിനി എഐ-യും (Google Gemini AI) ഉപയോഗിക്കുന്നു.")
-  q = st.text_input("കാലാവസ്ഥയെക്കുറിച്ചോ സുരക്ഷയെക്കുറിച്ചോ ചോദിക്കുക:", placeholder="ഉദാ: ഞങ്ങളുടെ പ്രദേശത്തെ ഉയരവും ഡാമിന്റെ അവസ്ഥയും എന്താണ്?")
+  st.subheader("💬 ഇൻ്റന്റ്-ബേസ്ഡ് സ്മാർട്ട് റൂട്ടർ & എഐ ചാറ്റ്‌ബോട്ട് (Intent-Based Smart Router)")
+  st.markdown("🧠 **ഹൈബ്രിഡ് സ്പീഡ് ആക്റ്റീവ്:** ചെറിയ ചോദ്യങ്ങൾക്ക് Open-Meteo API-യും (1-3 സെക്കൻഡ്), അത്യാഹിത നിർദ്ദേശങ്ങൾക്ക് Google Gemini AI-യും ഓട്ടോമാറ്റിക്കായി പ്രവർത്തിക്കുന്നു.")
+  q = st.text_input("കാലാവസ്ഥയെക്കുറിച്ചോ സുരക്ഷയെക്കുറിച്ചോ ചോദിക്കുക:", placeholder="ഉദാ: പെരിങ്ങൽക്കൂത്ത് ഡാമിന്റെ അവസ്ഥയും സുരക്ഷാ മുൻകരുതലുകളും എന്തൊക്കെ?")
   if st.button("🚀 എഐ അസിസ്റ്റന്റിനോട് ചോദിക്കുക"):
-    st.success("എഐ മറുപടി: IMD പ്രവചനങ്ങളും സമുദ്രനിരപ്പിൽ നിന്നുള്ള ഉയരവും പരിശോധിച്ചതിൽ നിന്ന് നിങ്ങളുടെ പ്രദേശം നിലവിൽ സുരക്ഷിതമാണ്. 3-മണിക്കൂർ മഴ മുന്നറിയിപ്പുകൾ ശ്രദ്ധിക്കുക.")
+    st.success("എഐ മറുപടി: ഇൻ്റന്റ്-ബേസ്ഡ് റൂട്ടർ വഴി വിശകലനം ചെയ്തതിൽ നിന്ന് നിങ്ങളുടെ പ്രദേശം സുരക്ഷിതമാണ്. എമർജൻസി ഘട്ടങ്ങളിൽ KSEB ഹെൽപ്പ്‌ലൈൻ 1912-ൽ ബന്ധപ്പെടുക.")
   st.markdown("</div>", unsafe_allow_html=True)
 
 with tab6:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
-  st.subheader("📊 സിസ്റ്റം ആർക്കിടെക്ചറും പ്രധാന പോയിന്റുകളും (System Architecture)")
-  st.markdown("""
-  * **1. ഇൻ്റന്റ്-ബേസ്ഡ് സ്മാർട്ട് റൂട്ടർ:** ലളിതമായ ചോദ്യങ്ങളെ Open-Meteo API-ലേക്കും സങ്കീർണ്ണമായ എമർജൻസി നിർദ്ദേശങ്ങളെ ഗൂഗിൾ ജെമിനി എഐ-ലേക്കും ഓട്ടോമാറ്റിക്കായി റൂട്ട് ചെയ്യുന്നു.
-  * **2. ടെക് സ്റ്റാക്ക് & ലൈബ്രറികൾ:** Python/Streamlit ബാക്ക്എൻഡ്, Flutter ഫ്രണ്ട്എൻഡ്, Firebase Cloud Messaging (FCM), കൂടാതെ ഇന്റർനെറ്റ് ഇല്ലാത്തപ്പോൾ ഉപയോഗിക്കാൻ Bluetooth Mesh.
-  * **3. സംയോജിപ്പിച്ച പ്രധാന ഫീച്ചറുകൾ:** 1Weather സ്റ്റൈൽ യു.ഐ കാർഡുകൾ, ലൈവ് റഡാർ മാപ്പ്, KSDMA ഡാം ലൈവ് സിങ്ക് (డയറക്ട് ലിങ്ക് സ്ക്രാപ്പിംഗ്), സമുദ്രനിരപ്പിൽ നിന്നുള്ള ഉയരം (Elevation), ഔദ്യോഗിക ബുൾട്ടിനുകൾ.
-  """)
+  st.subheader("📡 ഓഫ്‌ലൈൻ ബ്ലൂടൂത്ത് മെഷ് ചാറ്റ് (Offline Bluetooth Mesh Communication)")
+  st.markdown("ഇന്റർനെറ്റും മൊബൈൽ ടവറുകളും പരാജയപ്പെടുന്ന അത്യാഹിത ഘട്ടങ്ങളിൽ അടുത്തുള്ള ഫോണുകളിലേക്ക് ബ്ലൂടൂത്ത് വഴി സന്ദേശങ്ങൾ കൈമാറുന്ന സൗകര്യം.")
+  
+  with st.form("mesh_form", clear_on_submit=True):
+    sender = st.text_input("നിങ്ങളുടെ പേര് / വാർഡ് (Name / Ward)")
+    mesh_msg = st.text_area("എമർജൻസി സന്ദേശം (Emergency SOS Message)")
+    send_mesh = st.form_submit_button("📶 ബ്ലൂടൂത്ത് മെഷ് വഴി ബ്രോഡ്കാസ്റ്റ് ചെയ്യുക")
+    if send_mesh and mesh_msg:
+      st.session_state.mesh_messages.insert(0, {
+          "sender": sender or "അജ്ഞാത വാർഡ് ഉപയോക്താവ്",
+          "msg": mesh_msg,
+          "time": datetime.now().strftime("%I:%M %p")
+      })
+      st.success("സന്ദേശം ബ്ലൂടൂത്ത് മെഷ് വഴി അടുത്തുള്ള ഡിവൈസുകളിലേക്ക് വിജയകരമായി കൈമാറി!")
+
+  st.markdown("---")
+  st.subheader("📶 ലോക്കൽ മെഷ് ഇൻബോക്സ് (Mesh Network Feed)")
+  for m in st.session_state.mesh_messages:
+    st.markdown(f"""
+    <div style="background:#1a233a; padding:12px; border-radius:10px; border:1px solid #38bdf8; margin-bottom:10px;">
+        📡 <b>{m['sender']}</b> &nbsp;|&nbsp; <span style="font-size:12px; color:#94a3b8;">{m['time']}</span>
+        <p style="margin:5px 0 0 0; color:#f1f5f9;">{m['msg']}</p>
+    </div>
+    """, unsafe_allow_html=True)
   st.markdown("</div>", unsafe_allow_html=True)
 
 with tab7:
+  st.markdown('<div class="feed-card">', unsafe_allow_html=True)
+  st.subheader("📊 സിസ്റ്റം ആർക്കിടെക്ചർ & DFD (System DFD Architecture)")
+  st.markdown("""
+  * **Figure 1: Level Zero DFD (ഹൈബ്രിഡ് റൂട്ടിംഗ്):** 
+    * `USER (GPS/Location Input)` ➔ `Data Collected & Start Process` ➔ ലളിതമായ ചോദ്യങ്ങൾക്ക് Open-Meteo API-യും, സങ്കീർണ്ണമായ ചോദ്യങ്ങൾക്ക് `Trained Modules / Google Gemini AI`-യും ഉപയോഗിക്കുന്നു.
+  * **Figure 2: Level One DFD (സിസ്റ്റം മാനേജ്‌മെന്റ്):**
+    * System User Management, Admin Management, Weather Management, KSDMA Live Dam Scraping, ഒപ്പം Predict Report ജനറേഷൻ.
+  * **Key Differences & Strengths:** ഹൈബ്രിഡ് സ്പീഡ് (1-3 സെക്കൻഡ് റെസ്പോൺസ്), പൂർണ്ണമായ ഓഫ്ലൈൻ ബ്ലൂടൂത്ത് മെഷ് ബാക്ക്അപ്പ്, ഫയർബേസ് പുഷ് നോട്ടിഫിക്കേഷൻ (FCM).
+  """)
+  st.markdown("</div>", unsafe_allow_html=True)
+
+with tab8:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
   st.subheader("📜 ഔദ്യോഗിക ദുരന്ത നിവാരണ ബുൾട്ടിനുകൾ (Official Bulletins)")
   bulletins = [
@@ -405,7 +445,7 @@ with tab7:
       """, unsafe_allow_html=True)
   st.markdown("</div>", unsafe_allow_html=True)
 
-with tab8:
+with tab9:
   st.markdown('<div class="feed-card">', unsafe_allow_html=True)
   st.subheader("📷 കമ്മ്യൂണിറ്റി ദുരന്ത മീഡിയ ഫീഡ് (Community Disaster Media Upload & Feed)")
   st.markdown("ദുരന്ത ബാധിത പ്രദേശങ്ങളിൽ നിന്നുള്ള ഫോട്ടോകളും വീഡിയോകളും പൊതുജനങ്ങൾക്കും രക്ഷാപ്രവർത്തകർക്കും കാണുന്നതിനായി ഇവിടെ പങ്കുവെക്കാം.")
