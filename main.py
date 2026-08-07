@@ -53,68 +53,101 @@ default_lon = query_params.get("lon", "76.3850")
 default_place = query_params.get("place", "കുറ്റിക്കാട്, തൃശൂർ")
 
 
-# --- Real-Time Weather Fetcher with Dynamic Alerts ---
+# --- Real-Time Weather Fetcher with Precise IMD/KSDMA Criteria ---
 def get_realtime_weather(lat, lon):
   try:
-    url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,surface_pressure&timezone=auto"
-    res = requests.get(url, timeout=5)
-    data = res.json()
-    if "current" in data:
-      curr = data["current"]
-      temp = curr.get("temperature_2m", 28)
-      humidity = f"{curr.get('relative_humidity_2m', 70)}%"
-      wind = f"{curr.get('wind_speed_10m', 10)} km/h"
-      pressure = f"{curr.get('surface_pressure', 1012)} hPa"
-      precipitation = curr.get("precipitation", 0.0)
+    url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,surface_pressure"
+    response = requests.get(url, timeout=5)
 
-      w_code = curr.get("weather_code", 0)
-      condition = "Normal / തെളിഞ്ഞ കാലാവസ്ഥ"
-      if w_code in [51, 53, 55, 61, 63, 65, 80, 81, 82]:
-        condition = "Rainy / ശക്തമായ മഴയുണ്ട്"
-      elif w_code in [95, 96, 99]:
-        condition = "Thunderstorm / ഇടിമിന്നലോടുകൂടിയ മഴ"
-      elif w_code in [1, 2, 3]:
-        condition = "Partly Cloudy / ഭാഗികമായി മേഘാവൃതം"
+    if response.status_code == 200:
+      data = response.json()
+      current = data.get("current", {})
 
-      if precipitation > 1.0 or w_code in [63, 65, 82, 95, 96, 99]:
-        alert_title = (
-            "🔴 RED ALERT (SEVERE WARNING) - അതിതീവ്ര മഴയും പ്രളയ സാധ്യതയും!"
-        )
+      temp = current.get("temperature_2m", 25)
+      precip = current.get("precipitation", 0.0)
+      wind = current.get("wind_speed_10m", 10.0)
+      weather_code = current.get("weather_code", 0)
+
+      # Precise Live Weather Condition Check
+      if precip > 7.0:
+        condition = "🌧️ അതിശക്തമായ മഴ പെയ്യുന്നുണ്ട് (Heavy Rain)"
+      elif precip > 1.5:
+        condition = "🌧️ മിതമായ മഴ പെയ്യുന്നുണ്ട് (Moderate Rain)"
+      elif precip > 0.0:
+        condition = "🌦️ ചാറ്റൽ മഴ / ചെറിയ മഴ (Light Rain)"
+      elif temp > 35:
+        condition = "🔥 തീവ്രമായ ചൂട് അനുഭവപ്പെടുന്നു (Extreme Heat)"
+      elif temp > 31:
+        condition = "☀️ ഉയർന്ന ചൂട് (Hot Weather)"
+      else:
+        condition = "🌤️ തെളിഞ്ഞ കാലാവസ്ഥ (Normal Weather)"
+
+      # Precise Dynamic Alert Mapping based on IMD / KSDMA criteria
+      if (
+          precip > 10.0
+          or wind > 45.0
+          or weather_code in [65, 82, 95, 96, 99]
+      ):
+        alert_title = "🔴 RED ALERT (TAKE ACTION) - അതിതീവ്ര മഴ/കാറ്റ് മുന്നറിയിപ്പ്! ഉടൻ ജാഗ്രത പാലിക്കുക."
         alert_class = "alert-warning-box"
-      elif precipitation > 0.1:
+      elif (
+          precip > 4.0
+          or wind > 30.0
+          or weather_code in [63, 64, 81]
+      ):
+        alert_title = "🟠 ORANGE ALERT (BE PREPARED) - ശക്തമായ മഴയ്ക്ക് സാധ്യത; ജാഗ്രത പുലർത്തുക."
+        alert_class = "alert-orange-box"
+      elif (
+          precip > 0.5
+          or wind > 20.0
+          or weather_code in [51, 53, 55, 61, 80]
+      ):
         alert_title = (
-            "🟡 YELLOW ALERT (MODERATE WARNING) - ജാഗ്രതാ നിർദ്ദേശം (മഴയുണ്ട്)"
+            "🟡 YELLOW ALERT (WATCH) - ഒറ്റപ്പെട്ട മഴയ്ക്കും കാറ്റിനും സാധ്യത."
         )
         alert_class = "alert-yellow-box"
       else:
         alert_title = (
-            "🟢 GREEN ALERT (NO WARNING) - സാധാരണ സ്ഥിതി (സുരക്ഷിതം)"
+            "🟢 GREEN ALERT (NO WARNING) - പ്രത്യേക കാലാവസ്ഥാ മുന്നറിയിപ്പുകൾ ഇല്ല."
         )
         alert_class = "alert-green-box"
 
       return {
           "temperature": temp,
-          "humidity": humidity,
-          "wind_speed": wind,
-          "pressure": pressure,
+          "feels_like": f"{current.get('apparent_temperature', temp)} °C",
+          "humidity": f"{current.get('relative_humidity_2m', 'N/A')}%",
+          "wind_speed": f"{wind} km/h",
+          "pressure": f"{current.get('surface_pressure', 'N/A')} hPa",
+          "elevation": f"{data.get('elevation', 'N/A')} meters",
+          "precipitation": precip,
           "condition": condition,
-          "precipitation": precipitation,
           "alert_title": alert_title,
           "alert_class": alert_class,
       }
-  except Exception:
-    pass
-
-  return {
-      "temperature": 28,
-      "humidity": "70%",
-      "wind_speed": "10 km/h",
-      "pressure": "1012 hPa",
-      "condition": "Normal",
-      "precipitation": 0.0,
-      "alert_title": "🟢 GREEN ALERT (NO WARNING) - സാധാരണ സ്ഥിതി (സുരക്ഷിതം)",
-      "alert_class": "alert-green-box",
-  }
+    else:
+      return {
+          "temperature": 28,
+          "feels_like": "28 °C",
+          "humidity": "70%",
+          "wind_speed": "10 km/h",
+          "pressure": "1012 hPa",
+          "precipitation": 0.0,
+          "condition": "🌤️ തെളിഞ്ഞ കാലാവസ്ഥ (Normal Weather)",
+          "alert_title": "🟢 GREEN ALERT (NO WARNING) - പ്രത്യേക കാലാവസ്ഥാ മുന്നറിയിപ്പുകൾ ഇല്ല.",
+          "alert_class": "alert-green-box",
+      }
+  except Exception as e:
+    return {
+        "temperature": 28,
+        "feels_like": "28 °C",
+        "humidity": "70%",
+        "wind_speed": "10 km/h",
+        "pressure": "1012 hPa",
+        "precipitation": 0.0,
+        "condition": "🌤️ തെളിഞ്ഞ കാലാവസ്ഥ (Normal Weather)",
+        "alert_title": "🟢 GREEN ALERT (NO WARNING) - പ്രത്യേക കാലാവസ്ഥാ മുന്നറിയിപ്പുകൾ ഇല്ല.",
+        "alert_class": "alert-green-box",
+    }
 
 
 # --- LIVE DAM STATUS ---
@@ -191,6 +224,11 @@ st.markdown(
         background-color: #dc2626; color: white; padding: 14px;
         border-radius: 14px; font-weight: bold; text-align: center; margin-bottom: 15px;
         box-shadow: 0 4px 15px rgba(220, 38, 38, 0.4);
+    }
+    .alert-orange-box {
+        background-color: #ea580c; color: white; padding: 14px;
+        border-radius: 14px; font-weight: bold; text-align: center; margin-bottom: 15px;
+        box-shadow: 0 4px 15px rgba(234, 88, 12, 0.4);
     }
     .alert-yellow-box {
         background-color: #d97706; color: white; padding: 14px;
@@ -296,29 +334,28 @@ alert_title = w_data.get("alert_title", "🟢 GREEN ALERT")
 alert_class = w_data.get("alert_class", "alert-green-box")
 current_time_str = datetime.now().strftime("%I:%M %p, %A")
 
-is_raining = precipitation > 0.0 or "rain" in condition.lower()
-rain_status_str = (
-    f"🌧️ ഇപ്പോൾ മഴയുണ്ട് ({precipitation} mm)"
-    if is_raining
-    else "☀️ ഇപ്പോൾ മഴയില്ല / സാധാരണ കാലാവസ്ഥ"
-)
-
 if emergency_mode:
-  alert_title = "🔴 RED ALERT (SEVERE WARNING) - വാർഡിൽ അടിയന്തര ജാഗ്രത പാലിക്കുക!"
+  alert_title = (
+      "🔴 RED ALERT (SEVERE WARNING) - വാർഡിൽ അടിയന്തര ജാഗ്രത പാലിക്കുക!"
+  )
   alert_class = "alert-warning-box"
 
 dot_color = (
     [211, 47, 47, 240]
     if "warning" in alert_class
     else (
-        [217, 119, 6, 240]
-        if "yellow" in alert_class
-        else [56, 142, 60, 240]
+        [234, 88, 12, 240]
+        if "orange" in alert_class
+        else (
+            [217, 119, 6, 240]
+            if "yellow" in alert_class
+            else [56, 142, 60, 240]
+        )
     )
 )
 
 # Ticker & Fully Functional Voice Announcement Script
-ticker_text = f"LIVE WARD WEATHER UPDATE for {current_display_place}: Temp {temp}°C. {rain_status_str}. AQI: 42 Good. KSEB Helpline: 1912."
+ticker_text = f"LIVE WARD WEATHER UPDATE for {current_display_place}: Temp {temp}°C. {condition}. AQI: 42 Good. KSEB Helpline: 1912."
 st.markdown(
     f"""
     <div class="ticker-wrap">
@@ -334,7 +371,7 @@ tts_script = f"""
 <div style="background-color: #131b2e; padding: 12px 18px; border-radius: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; color: white; border: 1px solid #1e293b;">
     <div>
         🔊 <b>Live Audio Voice Broadcast (ശബ്ദ സന്ദേശം):</b><br>
-        <span style="font-size: 13px; color: #94a3b8;">സ്ഥലം: {current_display_place} | താപനില: {temp}°C | {rain_status_str}</span>
+        <span style="font-size: 13px; color: #94a3b8;">സ്ഥലം: {current_display_place} | താപനില: {temp}°C | {condition}</span>
     </div>
     <button onclick="playVoiceAlert()" style="background-color: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 10px; font-weight: bold; cursor: pointer;">🔊 Play Voice Update</button>
 </div>
@@ -342,7 +379,7 @@ tts_script = f"""
 function playVoiceAlert() {{
     if ('speechSynthesis' in window) {{
         window.speechSynthesis.cancel();
-        const msg = new SpeechSynthesisUtterance("Location {current_display_place}. Temperature is {temp} degrees. {rain_status_str}. KSEB Helpline 1912.");
+        const msg = new SpeechSynthesisUtterance("Location {current_display_place}. Temperature is {temp} degrees. {condition}. KSEB Helpline 1912.");
         msg.rate = 0.9;
         msg.pitch = 1.0;
         window.speechSynthesis.speak(msg);
@@ -441,7 +478,7 @@ with tab1:
       )
     with c2:
       st.markdown(
-          f'<div class="weather-card-grid">🌡️ <b>Humidity</b><br>{humidity}</div>',
+          f'<div class="weather-card-grid">🌡️ <b>Humidity</b><br>{w_data.get("humidity", "70%")}</div>',
           unsafe_allow_html=True,
       )
       st.markdown(
@@ -450,11 +487,11 @@ with tab1:
       )
     with c3:
       st.markdown(
-          f'<div class="weather-card-grid">💨 <b>Wind</b><br>{wind}</div>',
+          f'<div class="weather-card-grid">💨 <b>Wind</b><br>{w_data.get("wind_speed", "10 km/h")}</div>',
           unsafe_allow_html=True,
       )
       st.markdown(
-          f'<div class="weather-card-grid">⏲️ <b>Pressure</b><br>{pressure}</div>',
+          f'<div class="weather-card-grid">⏲️ <b>Pressure</b><br>{w_data.get("pressure", "1012 hPa")}</div>',
           unsafe_allow_html=True,
       )
     st.markdown("</div>", unsafe_allow_html=True)
