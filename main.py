@@ -411,7 +411,7 @@ with tab1:
     st.markdown('<div class="feed-card">', unsafe_allow_html=True)
     st.subheader(f"📍 Live GPS Ward Map ({current_display_place})")
     enable_radar_overlay = st.checkbox(
-        "📡 Enable Rain Radar Dark Layer", value=True
+        "📡 Enable Rain Radar Layer", value=True
     )
 
     if st.button("🔄 Refresh Data", use_container_width=True):
@@ -429,8 +429,8 @@ with tab1:
             data=dot_df,
             get_position=["lon", "lat"],
             get_color="color",
-            get_radius=120,
-            radius_min_pixels=6,
+            get_radius=180,
+            radius_min_pixels=8,
         )
     ]
 
@@ -438,8 +438,8 @@ with tab1:
       radar_df = pd.DataFrame([{
           "lat": lat + 0.03,
           "lon": lon + 0.03,
-          "radius": 8000,
-          "color": [200, 50, 250, 120],
+          "radius": 9000,
+          "color": [200, 50, 250, 140],
       }])
       layers_list.append(
           pdk.Layer(
@@ -451,13 +451,13 @@ with tab1:
           )
       )
 
+    # Mapbox token പ്രശ്നം വരാതിരിക്കാൻ മാപ്പ് സ്റ്റൈൽ ഒഴിവാക്കി ഡിഫോൾട്ട് സെറ്റിംഗ് നൽകിയിരിക്കുന്നു
     st.pydeck_chart(
         pdk.Deck(
             layers=layers_list,
             initial_view_state=pdk.ViewState(
                 latitude=lat, longitude=lon, zoom=13, pitch=0
             ),
-            map_style="mapbox://styles/mapbox/dark-v10",
         )
     )
     st.markdown("</div>", unsafe_allow_html=True)
