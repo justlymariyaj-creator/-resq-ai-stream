@@ -1,0 +1,8 @@
+streamlit
+pandas
+requests
+pydeck
+google-genai
+pillow
+html5lib
+lxml
